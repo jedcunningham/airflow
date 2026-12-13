@@ -365,7 +365,14 @@ def test_pull_builds_command(
 
     run.assert_called_once()
     command = run.call_args.args[0]
-    assert command[:5] == ["oras", "pull", "--no-tty", "--output", str(destination)]
+    assert command[:6] == [
+        "oras",
+        "pull",
+        "--no-tty",
+        "--allow-path-traversal=false",
+        "--output",
+        str(destination),
+    ]
     assert ("--plain-http" in command) is plain_http
     assert command[-1] == f"{repository}{target_suffix}"
 
@@ -399,7 +406,7 @@ def test_rejects_invalid_resolve_output(
 def test_missing_oras_binary_has_actionable_error(which: mock.Mock) -> None:
     hook = OrasHook(repository="registry.test/example/dags", oras_conn_id=None)
 
-    with pytest.raises(FileNotFoundError, match=r"install oras 1\.4\.0"):
+    with pytest.raises(FileNotFoundError, match=r"install oras 1\.3\.4"):
         hook.resolve("latest")
 
     which.assert_called_once_with("oras")
@@ -408,7 +415,7 @@ def test_missing_oras_binary_has_actionable_error(which: mock.Mock) -> None:
 @pytest.mark.parametrize(
     ("stdout", "returncode", "message"),
     [
-        ("Version: 1.3.9\n", 0, r"1\.3\.9 is unsupported"),
+        ("Version: 1.3.3\n", 0, r"1\.3\.3 is unsupported"),
         ("Version: 1.4.0-rc.1\n", 0, "Could not verify"),
         ("unknown version", 0, "Could not verify"),
         ("Version: 1.4.0\n", 1, "Could not verify"),
@@ -427,11 +434,16 @@ def test_hook_rejects_unsupported_versions_before_registry_commands(
 
     which.assert_called_once_with("oras")
     run.assert_called_once_with(
-        ["/usr/bin/oras", "version"], capture_output=True, text=True, check=False, timeout=5
+        ["/usr/bin/oras", "version"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=5,
     )
 
 
-@pytest.mark.parametrize("version", ["1.4.0", "v1.10.0+build.1"])
+@pytest.mark.parametrize("version", ["1.3.4", "v1.10.0+build.1"])
 @mock.patch.object(shutil, "which", autospec=True, return_value="/usr/bin/oras")
 @mock.patch.object(subprocess, "run", autospec=True)
 def test_hook_runs_the_verified_executable_for_each_operation(

@@ -40,7 +40,7 @@ from airflow.providers.oras.validators import (
     validate_repository,
 )
 
-_MINIMUM_ORAS_VERSION = (1, 4, 0)
+_MINIMUM_ORAS_VERSION = (1, 3, 4)
 _VERSION_CHECK_TIMEOUT = 5
 DEFAULT_OPERATION_TIMEOUT = 60
 
@@ -56,6 +56,7 @@ def get_oras_executable() -> str:
     try:
         result = subprocess.run(
             [executable, "version"],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             check=False,
@@ -110,7 +111,6 @@ class OrasHook(BaseHook):
             },
             "placeholders": {
                 "host": "ghcr.io",
-                "port": "443",
                 "login": "registry-user",
                 "password": "registry password or identity token",
             },
@@ -178,7 +178,7 @@ class OrasHook(BaseHook):
         """Pull an OCI artifact into *output_dir* using the ORAS CLI."""
         reference = validate_reference(reference)
         self._run_oras(
-            ["pull", "--no-tty", "--output", os.fspath(output_dir)],
+            ["pull", "--no-tty", "--allow-path-traversal=false", "--output", os.fspath(output_dir)],
             self._build_target(reference),
             operation="pull OCI artifact",
         )
@@ -243,7 +243,7 @@ class OrasHook(BaseHook):
             try:
                 result = subprocess.run(
                     command,
-                    input=f"{self.password}\n" if self.password is not None else None,
+                    input=f"{self.password}\n" if self.password is not None else "",
                     text=True,
                     capture_output=True,
                     check=False,
@@ -266,7 +266,7 @@ class OrasHook(BaseHook):
 
     def _build_connection_args(self) -> list[str]:
         args: list[str] = []
-        if self.username is not None:
+        if self.username:
             args.extend(["--username", self.username, "--password-stdin"])
         elif self.password is not None:
             args.append("--identity-token-stdin")
